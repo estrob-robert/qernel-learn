@@ -680,7 +680,9 @@ def _inbox_address() -> str:
 		return ""
 	return (
 		frappe.db.get_value(
-			"Email Account Reply To", {"parent": account, "parenttype": "Email Account"}, "email"
+			"Reply To Address",
+			{"parent": account, "parenttype": "Email Account", "parentfield": "reply_to_addresses"},
+			"email",
 		)
 		or ""
 	)

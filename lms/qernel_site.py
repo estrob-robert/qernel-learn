@@ -270,6 +270,8 @@ def _property_setters():
 
 	# A rename sends no webhook, and Qernel knows a course by its name.
 	make_property_setter("LMS Course", None, "allow_rename", "0", "Check", for_doctype=True)
+	# The same for a cohort: Qernel's memberships name their community cohort.
+	make_property_setter("LMS Batch", None, "allow_rename", "0", "Check", for_doctype=True)
 	# New courses cannot be joined without a purchase in Qernel.
 	make_property_setter("LMS Course", "disable_self_learning", "default", "1", "Text")
 

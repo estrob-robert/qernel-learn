@@ -24,7 +24,7 @@ from zoneinfo import ZoneInfo
 import frappe
 from frappe import _
 from frappe.model import no_value_fields, table_fields
-from frappe.utils import cint, flt, get_url, now_datetime
+from frappe.utils import cint, flt, get_url, now_datetime, nowdate
 
 LOCK_FLAG = "qernel_platform_lock"
 # The customer's own name, as their buyers know it ("Heart Mentality").
@@ -343,6 +343,187 @@ ACTIVITY_SOURCES = (
 	"LMS Certificate",
 	"LMS Enrollment",
 )
+
+
+# ------------------------------------------------------- community membership
+
+
+def _community_cohort(batch) -> str:
+	"""A cohort with a community, locked for this request. Any other cohort is
+	refused, so the integration key cannot empty an ordinary cohort."""
+	if not isinstance(batch, str) or not batch:
+		frappe.throw(_("Choose a cohort."))
+	row = frappe.db.get_value("LMS Batch", batch, ["name", "qernel_community"], as_dict=True, for_update=True)
+	if not row or not row.qernel_community:
+		frappe.throw(_("{0} is not a community cohort.").format(frappe.bold(batch)), frappe.DoesNotExistError)
+	return row.name
+
+
+@frappe.whitelist(methods=["GET"])
+def community_cohorts() -> list[dict]:
+	"""Qernel: the cohorts with a community, for a membership to point at.
+	Qernel keeps `name`, which a cohort keeps for good (renaming is off)."""
+	frappe.only_for("Qernel Integration")
+	rows = frappe.get_all(
+		"LMS Batch",
+		{"qernel_community": 1},
+		["name", "title", "published", "start_date", "end_date", "seat_count"],
+		order_by="creation desc",
+	)
+	members = dict(
+		frappe.db.sql(
+			"select batch, count(*) from `tabLMS Batch Enrollment` where batch in %s group by batch",
+			[tuple(r.name for r in rows) or ("",)],
+		)
+	)
+	return [
+		{
+			"name": r.name,
+			"title": r.title,
+			"published": bool(r.published),
+			"start_date": str(r.start_date) if r.start_date else None,
+			"end_date": str(r.end_date) if r.end_date else None,
+			"seats": r.seat_count or None,
+			"members": members.get(r.name, 0),
+			"url": get_url(f"/lms/community/{r.name}"),
+		}
+		for r in rows
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+def join_community(
+	batch: str,
+	email: str,
+	first_name: str | None = None,
+	last_name: str | None = None,
+	confirmation_email=1,
+) -> dict:
+	"""Qernel: a membership was paid, so the buyer joins the community cohort.
+	A new buyer becomes a learner first and gets the portal's welcome mail, as
+	a course purchase does. The cohort's courses come with it, as Frappe
+	enrolls them. `confirmation_email` 0 skips Frappe's own "Enrollment
+	Confirmation" mail. Safe to retry: one who is in already answers
+	`joined: False`. A full cohort is refused."""
+	from lms.lms.api import add_member
+	from lms.lms.doctype.lms_enrollment.lms_enrollment import AlreadyEnrolledError
+	from lms.lms.utils import get_course_progress
+
+	frappe.only_for("Qernel Integration")
+	email = _clean_email(email)
+	batch = _community_cohort(batch)
+
+	new_user = not frappe.db.exists("User", email)
+	if new_user:
+		add_member(email, (first_name or "").strip() or email.split("@")[0], last_name)
+	if frappe.db.exists("LMS Batch Enrollment", {"batch": batch, "member": email}):
+		return {"email": email, "joined": False, "new_user": new_user}
+
+	enrollment = frappe.new_doc("LMS Batch Enrollment")
+	enrollment.batch = batch
+	enrollment.member = email
+	if not cint(confirmation_email):
+		# Marked as sent, so after_insert queues nothing.
+		enrollment.confirmation_email_sent = 1
+	try:
+		enrollment.insert()
+	except AlreadyEnrolledError:
+		return {"email": email, "joined": False, "new_user": new_user}
+
+	# A member coming back finds the lessons they finished: the progress rows
+	# stayed when they left, and the new course enrollments count them.
+	for row in frappe.get_all("LMS Enrollment", {"member": email, "enrollment_from_batch": batch}, ["name", "course"]):
+		frappe.db.set_value(
+			"LMS Enrollment", row.name, "progress", get_course_progress(row.course, email), update_modified=False
+		)
+	return {"email": email, "joined": True, "new_user": new_user}
+
+
+@frappe.whitelist(methods=["POST"])
+def leave_community(batch: str, email: str, keep_courses=None) -> dict:
+	"""Qernel: a membership ended, so the member leaves the community cohort.
+
+	The courses the cohort gave them go with it. A course they bought on its
+	own stays (Robert 14.12). Learn cannot see what was bought: a course bought
+	after joining was already enrolled through the cohort, so Qernel's own
+	enrollment answered "already enrolled" and the row still names the cohort.
+	So Qernel names the courses it sold this member in `keep_courses`, and
+	those rows stay, no longer tied to the cohort. A course another of their
+	cohorts also has moves to that cohort and stays.
+
+	Progress, notes and certificates stay, so nothing done is lost if they come
+	back. They are taken off the cohort's upcoming live classes. Safe to retry:
+	one who is gone already answers `left: False`."""
+	frappe.only_for("Qernel Integration")
+	email = _clean_email(email)
+	batch = _community_cohort(batch)
+	keep = frappe.parse_json(keep_courses) if isinstance(keep_courses, str) else keep_courses
+	if keep is None:
+		keep = []
+	if not isinstance(keep, list) or not all(isinstance(course, str) for course in keep):
+		frappe.throw(_("keep_courses must be a list of courses."))
+	keep = set(keep)
+
+	others = frappe.get_all(
+		"LMS Batch Enrollment", {"member": email, "batch": ["!=", batch]}, pluck="batch", order_by="creation asc"
+	)
+	removed = kept = 0
+	for row in frappe.get_all("LMS Enrollment", {"member": email, "enrollment_from_batch": batch}, ["name", "course"]):
+		home = None
+		if row.course not in keep:
+			home = next(
+				(other for other in others if frappe.db.exists("Batch Course", {"parent": other, "course": row.course})),
+				None,
+			)
+			if not home:
+				# Through the document, so the course's enrollment count follows.
+				# nosemgrep: lms-unjustified-ignore-permissions - the integration role was checked above; the row came with this cohort
+				frappe.delete_doc("LMS Enrollment", row.name, ignore_permissions=True, force=True)
+				removed += 1
+				continue
+		# enrollment_from_batch is fixed on a saved row (IDENTITY_FIELDS), so it
+		# is moved here, below the document.
+		frappe.db.set_value("LMS Enrollment", row.name, "enrollment_from_batch", home, update_modified=False)
+		kept += 1
+
+	name = frappe.db.get_value("LMS Batch Enrollment", {"batch": batch, "member": email}, "name")
+	if name:
+		# nosemgrep: lms-unjustified-ignore-permissions - the integration role was checked above
+		frappe.delete_doc("LMS Batch Enrollment", name, ignore_permissions=True, force=True)
+	_uninvite_from_live_classes(batch, email)
+	return {"email": email, "left": bool(name), "courses_removed": removed, "courses_kept": kept}
+
+
+def _uninvite_from_live_classes(batch: str, email: str):
+	"""Take a member who left off the cohort's upcoming live classes. The guest
+	is removed from the class's calendar event and the event saved, so Google
+	drops them too, the way invite_to_event adds them. In the background,
+	after the leave commits: each costs a Google call."""
+	events = frappe.get_all(
+		"LMS Live Class",
+		{"batch_name": batch, "event": ["is", "set"], "date": [">=", nowdate()]},
+		pluck="event",
+	)
+	for event in events:
+		if frappe.db.exists("Event Participants", {"parent": event, "parenttype": "Event", "email": email}):
+			frappe.enqueue(
+				_remove_event_guest,
+				queue="short",
+				enqueue_after_commit=True,
+				now=frappe.flags.in_test,
+				event=event,
+				email=email,
+			)
+
+
+def _remove_event_guest(event: str, email: str):
+	try:
+		doc = frappe.get_doc("Event", event)
+		doc.event_participants = [row for row in doc.event_participants if row.email != email]
+		# nosemgrep: lms-unjustified-ignore-permissions - the private event belongs to its creator; this only pushes the guest list
+		doc.save(ignore_permissions=True)
+	except Exception:
+		frappe.log_error(title=f"Could not remove a former member from live class event {event}")
 
 
 def add_indexes():

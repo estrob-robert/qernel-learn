@@ -22,7 +22,7 @@
 					:class="{ 'is-on': item.active }"
 					:aria-current="item.active ? 'page' : undefined"
 				>
-					{{ __(item.label) }}
+					{{ __(item.label) }}<span v-if="item.badge" class="sb-badge">{{ item.badge }}</span>
 				</router-link>
 				<button
 					type="button"
@@ -30,6 +30,9 @@
 					@click="openNotifications()"
 				>
 					{{ __('Notifications') }}
+				</button>
+				<button type="button" class="sb-nav-link" @click="logout.submit()">
+					{{ __('Log out') }}
 				</button>
 			</nav>
 			<router-link
@@ -70,7 +73,7 @@
 				:aria-current="item.active ? 'page' : undefined"
 			>
 				<component :is="item.icon" class="size-[22px]" aria-hidden="true" />
-				{{ __(item.label) }}
+				{{ __(item.label) }}<span v-if="item.badge" class="sb-badge sb-badge--tab">{{ item.badge }}</span>
 			</router-link>
 			<button
 				type="button"
@@ -135,7 +138,9 @@ import {
 	Ellipsis,
 	LifeBuoy,
 	LogOut,
+	MessageSquare,
 	User,
+	Users,
 } from 'lucide-vue-next'
 import BottomSheet from '@/components/BottomSheet.vue'
 import { skipToContent } from '@/utils/a11y'
@@ -146,6 +151,7 @@ import { useSettings } from '@/stores/settings'
 import { openNotifications } from '@/stores/notifications'
 import { poweredByUrl } from '@/utils/brand'
 import { design, logo } from '@/templates'
+import { communityState } from '@/templates/community'
 
 const { isMobile } = useScreenSize()
 const route = useRoute()
@@ -172,21 +178,49 @@ const routeIs = (...names: string[]) =>
 	route.matched.some((r) => names.includes(r.name as string))
 
 // The two places a learner goes, the same in every template (Robert 24.11):
-// My courses and Certificates. Everything else is under More.
-const navItems = computed(() => [
-	{
-		label: 'My Courses',
-		to: { name: 'Home' },
-		icon: BookOpen,
-		active: routeIs('Home', 'CourseDetail', 'Courses'),
-	},
-	{
-		label: 'Certificates',
-		to: { name: 'QernelCertificates' },
-		icon: Award,
-		active: routeIs('QernelCertificates', 'ProfileCertificates'),
-	},
-])
+// My courses and Certificates. Everything else is under More. A member of a
+// community cohort gets Community and Messages instead, and Certificates moves
+// under More on a phone (Robert 14.12).
+const community = communityState()
+const firstCommunity = computed(() => community.data?.communities?.[0]?.name || '')
+const hasCommunity = computed(() => Boolean(firstCommunity.value))
+const certificatesItem = computed(() => ({
+	label: 'Certificates',
+	to: { name: 'QernelCertificates' },
+	icon: Award,
+	active: routeIs('QernelCertificates', 'ProfileCertificates'),
+}))
+const navItems = computed(() => {
+	const items: any[] = [
+		{
+			label: 'My Courses',
+			to: { name: 'Home' },
+			icon: BookOpen,
+			active: routeIs('Home', 'CourseDetail', 'Courses'),
+		},
+	]
+	if (hasCommunity.value) {
+		items.push(
+			{
+				label: 'Community',
+				to: { name: 'QernelCommunity', params: { batchName: firstCommunity.value } },
+				icon: Users,
+				active: routeIs('QernelCommunity'),
+			},
+			{
+				label: 'Messages',
+				to: { name: 'QernelMessages' },
+				icon: MessageSquare,
+				active: routeIs('QernelMessages'),
+				badge: community.data?.messages || 0,
+			}
+		)
+		if (!isMobile.value) items.push(certificatesItem.value)
+		return items
+	}
+	items.push(certificatesItem.value)
+	return items
+})
 
 const moreOpen = ref(false)
 watch(
@@ -212,7 +246,16 @@ type Row = {
 }
 
 const moreRows = computed<Row[]>(() => {
-	const rows: Row[] = [
+	const rows: Row[] = []
+	if (hasCommunity.value) {
+		rows.push({
+			label: 'Certificates',
+			hint: 'Your certificates',
+			icon: Award,
+			to: { name: 'QernelCertificates' },
+		})
+	}
+	rows.push(
 		{
 			label: 'Quiz results',
 			hint: 'Quizzes and assignments',
@@ -230,8 +273,8 @@ const moreRows = computed<Row[]>(() => {
 			hint: 'What is new in your courses',
 			icon: Bell,
 			action: openNotifications,
-		},
-	]
+		}
+	)
 	if (contact.value) {
 		rows.push({
 			label: 'Help and contact',
@@ -249,7 +292,10 @@ const moreRows = computed<Row[]>(() => {
 	return rows
 })
 
-const moreActive = computed(() => routeIs('QernelResults', 'ProfileAbout', 'ProfileEditForm'))
+const moreActive = computed(() =>
+	routeIs('QernelResults', 'ProfileAbout', 'ProfileEditForm') ||
+		(hasCommunity.value && isMobile.value && routeIs('QernelCertificates'))
+)
 
 const pick = (row: Row) => {
 	if (row.action) {
@@ -260,6 +306,26 @@ const pick = (row: Row) => {
 </script>
 
 <style>
+.sb-badge {
+	display: inline-block;
+	min-width: 18px;
+	height: 18px;
+	margin-left: 6px;
+	padding: 0 5px;
+	border-radius: 99px;
+	background: var(--q-block);
+	color: var(--q-on-block);
+	font: 800 11px/18px var(--q-font-body);
+	letter-spacing: 0;
+	text-align: center;
+	vertical-align: 2px;
+}
+.sb-badge--tab {
+	position: absolute;
+	top: 2px;
+	left: 50%;
+	margin-left: 8px;
+}
 html[data-template='magasin-sondagsbilag'] .sb-shell {
 	position: relative;
 	display: flex;
@@ -360,7 +426,8 @@ html[data-template='magasin-sondagsbilag'] .sb-shell {
 }
 .sb-tabbar {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
 	flex-shrink: 0;
 	background: var(--sb-page);
 	border-top: 1px solid var(--sb-rule);
@@ -368,6 +435,7 @@ html[data-template='magasin-sondagsbilag'] .sb-shell {
 }
 .sb-tabbar > a,
 .sb-tabbar > button {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	align-items: center;

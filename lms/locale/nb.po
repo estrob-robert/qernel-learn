@@ -2145,7 +2145,7 @@ msgstr "Vanlige søkeord som vil bli brukt på alle sider"
 
 #: frontend/src/pages/Lesson.vue:1349
 msgid "Community"
-msgstr "Fellesskap"
+msgstr "Community"
 
 #. Label of the company (Data) field in DocType 'LMS Job Application'
 #. Label of the company (Data) field in DocType 'Work Experience'

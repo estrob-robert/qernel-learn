@@ -11,6 +11,13 @@
 		doc-prop="batch"
 	>
 		<template #actions="{ tab, instance }">
+			<!-- Qernel Learn: a community cohort's wall, where the coaches post and pin (EC-14). -->
+			<router-link
+				v-if="batch.data?.qernel_community"
+				:to="{ name: 'QernelCommunity', params: { batchName: batch.data.name } }"
+			>
+				<Button :label="__('Open community')" />
+			</router-link>
 			<Badge v-if="tab?.key === 'settings' && instance?.isDirty" theme="amber">
 				{{ __('Not Saved') }}
 			</Badge>

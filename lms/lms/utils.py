@@ -2319,6 +2319,7 @@ def get_batch_details(batch: str):
 		[
 			"name",
 			"title",
+			"qernel_community",
 			"description",
 			"batch_details",
 			"batch_details_raw",

@@ -540,6 +540,20 @@ const getSidebarItems = (forMobile = false) => {
 					},
 				},
 				{
+					// Qernel Learn: the community's shared inbox (EC-14).
+					label: 'Inbox',
+					icon: 'Inbox',
+					to: 'QernelInbox',
+					activeFor: ['QernelInbox'],
+					condition: () => {
+						const user = userResource?.data
+						return Boolean(
+							window.design?.template &&
+								(user?.is_moderator || user?.is_system_manager || user?.is_instructor)
+						)
+					},
+				},
+				{
 					label: 'Notifications',
 					icon: 'Bell',
 					panel: 'notifications',

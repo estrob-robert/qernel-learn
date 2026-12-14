@@ -442,6 +442,7 @@ def _my_batches(user: str) -> tuple[list, list]:
 			"timezone",
 			"medium",
 			"meta_image",
+			"qernel_community",
 		],
 		order_by="start_date asc",
 	)
@@ -464,6 +465,8 @@ def _my_batches(user: str) -> tuple[list, list]:
 			"image": row.meta_image,
 			"started": bool(row.start_date and getdate(row.start_date) <= today),
 			"progress": (progress.get(row.name) or {}).get("progress"),
+			# A community cohort opens on its wall (lms/qernel_community.py).
+			"community": bool(row.qernel_community),
 		}
 		for row in running
 	]

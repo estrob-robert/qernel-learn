@@ -69,7 +69,13 @@
   "section_break_ubxi",
   "custom_component",
   "column_break_pxgb",
-  "custom_script"
+  "custom_script",
+  "qernel_community_section",
+  "qernel_community",
+  "qernel_tab_recordings",
+  "qernel_tab_live",
+  "qernel_tab_announcements",
+  "qernel_tab_info"
  ],
  "fields": [
   {
@@ -415,6 +421,43 @@
   {
    "fieldname": "column_break_uamg",
    "fieldtype": "Column Break"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "qernel_community_section",
+   "fieldtype": "Section Break",
+   "label": "Community"
+  },
+  {
+   "default": "0",
+   "description": "A members' community: the cohort page opens on the community wall, with messages to the site's inbox.",
+   "fieldname": "qernel_community",
+   "fieldtype": "Check",
+   "label": "Community"
+  },
+  {
+   "default": "1",
+   "fieldname": "qernel_tab_recordings",
+   "fieldtype": "Check",
+   "label": "Show Recordings"
+  },
+  {
+   "default": "1",
+   "fieldname": "qernel_tab_live",
+   "fieldtype": "Check",
+   "label": "Show Live Classes"
+  },
+  {
+   "default": "1",
+   "fieldname": "qernel_tab_announcements",
+   "fieldtype": "Check",
+   "label": "Show Announcements"
+  },
+  {
+   "default": "1",
+   "fieldname": "qernel_tab_info",
+   "fieldtype": "Check",
+   "label": "Show Information"
   }
  ],
  "grid_page_length": 50,
@@ -437,7 +480,7 @@
    "link_fieldname": "payment_for_document"
   }
  ],
- "modified": "2026-10-01 00:00:00.000000",
+ "modified": "2026-12-14 18:30:00.000000",
  "modified_by": "sayali@frappe.io",
  "module": "LMS",
  "name": "LMS Batch",

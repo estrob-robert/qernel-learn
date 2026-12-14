@@ -43,6 +43,35 @@ export const routes = [
 			() => import('@/pages/NotFound.vue')
 		),
 	},
+	// Qernel Learn: a cohort's community and the messages to the site's inbox
+	// (lms/qernel_community.py, EC-14). Built in the template only; staff see
+	// them too, so the coaches work where the members are.
+	{
+		path: '/community/:batchName',
+		name: 'QernelCommunity',
+		component: () =>
+			(window.design?.template
+				? import('@/templates/sondagsbilag/Community.vue')
+				: import('@/pages/NotFound.vue')),
+		props: true,
+	},
+	{
+		path: '/messages',
+		name: 'QernelMessages',
+		component: () =>
+			(window.design?.template
+				? import('@/templates/sondagsbilag/Messages.vue')
+				: import('@/pages/NotFound.vue')),
+	},
+	{
+		path: '/inbox',
+		name: 'QernelInbox',
+		component: () =>
+			(window.design?.template
+				? import('@/templates/sondagsbilag/Messages.vue')
+				: import('@/pages/NotFound.vue')),
+		props: { inboxView: true },
+	},
 	{
 		path: '/courses',
 		name: 'Courses',

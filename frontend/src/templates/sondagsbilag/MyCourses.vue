@@ -129,7 +129,7 @@
 					<router-link
 						v-for="batch in data.batches"
 						:key="batch.batch"
-						:to="{ name: 'BatchDetail', params: { batchName: batch.batch } }"
+						:to="batch.community ? { name: 'QernelCommunity', params: { batchName: batch.batch } } : { name: 'BatchDetail', params: { batchName: batch.batch } }"
 						class="mc-batch"
 					>
 						<img v-if="batch.image" :src="safeUrl(batch.image)" alt="" />

@@ -36,11 +36,11 @@ def kajabi_course(path: str, instructor: str) -> dict:
 	with open(path, encoding="utf-8") as f:
 		data = json.load(f)
 
-	made = {"course": 0, "chapters": 0, "lessons": 0, "skipped_drafts": 0}
+	made = {"new_course": 0, "chapters": 0, "lessons": 0, "skipped_drafts": 0}
 	course = frappe.db.get_value("LMS Course", {FIELD: str(data["kajabiId"])}, "name")
 	if not course:
 		course = _new_course(data, instructor, os.path.dirname(path))
-		made["course"] = 1
+		made["new_course"] = 1
 
 	for module in data.get("modules") or []:
 		if not module.get("published"):
@@ -59,6 +59,11 @@ def kajabi_course(path: str, instructor: str) -> dict:
 			_new_lesson(course, chapter, lesson)
 			made["lessons"] += 1
 
+	# The course card counts its lessons; Learn recounts when a chapter is saved,
+	# and the lessons here are added after their chapter.
+	from lms.lms.utils import get_lesson_count
+
+	frappe.db.set_value("LMS Course", course, "lessons", get_lesson_count(course))
 	frappe.db.commit()
 	return {"course": course, **made}
 

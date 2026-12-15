@@ -1077,12 +1077,14 @@ html[data-template='magasin-sondagsbilag'] .cm {
 		justify-content: space-between;
 		align-items: center;
 	}
+	/* Four tabs fit a 390px phone; a fifth scrolls. */
 	.cm-tabs {
-		gap: 22px;
+		gap: 16px;
 		padding: 0 6px;
 	}
 	.cm-tab {
-		font-size: 14px;
+		font-size: 13px;
+		letter-spacing: 0.04em;
 		padding: 16px 0 12px;
 	}
 	.cm-picker {

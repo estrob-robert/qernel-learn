@@ -20,7 +20,8 @@
   "manifest_file",
   "launch_file",
   "section_break_5",
-  "lessons"
+  "lessons",
+  "qernel_kajabi_id"
  ],
  "fields": [
   {
@@ -105,6 +106,15 @@
    "fieldtype": "Data",
    "label": "Course Title",
    "read_only": 1
+  },
+  {
+   "description": "The id this was imported with from Kajabi, to match the customer's Kajabi purchases and to import again without duplicates.",
+   "fieldname": "qernel_kajabi_id",
+   "fieldtype": "Data",
+   "label": "Kajabi ID",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "grid_page_length": 50,
@@ -116,7 +126,7 @@
    "link_fieldname": "chapter"
   }
  ],
- "modified": "2026-09-20 00:00:00.000000",
+ "modified": "2026-12-15 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "LMS",
  "name": "Course Chapter",

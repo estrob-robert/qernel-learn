@@ -50,7 +50,8 @@
   "enrollments",
   "lessons",
   "rating",
-  "notification_sent"
+  "notification_sent",
+  "qernel_kajabi_id"
  ],
  "fields": [
   {
@@ -304,6 +305,15 @@
    "fieldtype": "Check",
    "label": "Notification Sent",
    "read_only": 1
+  },
+  {
+   "description": "The id this was imported with from Kajabi, to match the customer's Kajabi purchases and to import again without duplicates.",
+   "fieldname": "qernel_kajabi_id",
+   "fieldtype": "Data",
+   "label": "Kajabi ID",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "is_published_field": "published",
@@ -322,7 +332,7 @@
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-02-19 11:41:57.038869",
+ "modified": "2026-12-15 16:00:00.000000",
  "modified_by": "sayali@frappe.io",
  "module": "LMS",
  "name": "LMS Course",

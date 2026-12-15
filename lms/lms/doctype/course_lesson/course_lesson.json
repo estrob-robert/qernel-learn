@@ -30,7 +30,8 @@
   "file_type",
   "column_break_syza",
   "help",
-  "assessments"
+  "assessments",
+  "qernel_kajabi_id"
  ],
  "fields": [
   {
@@ -170,11 +171,20 @@
    "label": "Assessments",
    "options": "LMS Lesson Assessment",
    "read_only": 1
+  },
+  {
+   "description": "The id this was imported with from Kajabi, to match the customer's Kajabi purchases and to import again without duplicates.",
+   "fieldname": "qernel_kajabi_id",
+   "fieldtype": "Data",
+   "label": "Kajabi ID",
+   "no_copy": 1,
+   "read_only": 1,
+   "search_index": 1
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-14 00:00:00.000000",
+ "modified": "2026-12-15 16:00:00.000000",
  "modified_by": "sayali@frappe.io",
  "module": "LMS",
  "name": "Course Lesson",

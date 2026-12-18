@@ -45,7 +45,10 @@ router.beforeEach(async (to, from, next) => {
 
 		await settings.promise
 		if (!settings.data.allow_guest_access) {
-			window.location.href = '/login'
+			// Back to the page they asked for once logged in, such as the community a
+			// membership mail links to (EC-14).
+			window.location.href =
+				'/login?redirect-to=' + encodeURIComponent(router.resolve(to).href)
 			return
 		}
 	}

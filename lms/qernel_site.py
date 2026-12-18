@@ -170,6 +170,119 @@ def integration_key():
 	print(f"API secret: {get_decrypted_password('User', user, 'api_secret')}")
 
 
+# Where connect_qernel sends the key: site or common config `qernel_url`, so a
+# test can point elsewhere.
+QERNEL_URL = "https://www.qernel.one"
+# The Qernel account the site was connected to, written for tracing only.
+QERNEL_ACCOUNT = "qernel_account"
+
+
+def connect_qernel(code: str, rotate: int = 0):
+	"""Hand the site's integration key to the customer's Qernel account, so the
+	customer never fetches a key and Robert never pastes one (Robert 18.12).
+
+	Qernel's superadmin makes a one-time code for one account and one Learn
+	domain; it is valid 24 hours and works once. This posts the code, the
+	site's address and the integration user's key to Qernel, which checks the
+	code and the domain, tries the key against this site, and stores it on the
+	account's Qernel Learn integration. The secret is never printed.
+
+	`rotate` 1 makes a new key first, for a key that may have leaked. The old
+	key stops working the moment the new one is saved. If Qernel answers with a
+	clear refusal (400, 403 or 502: nothing stored, code not used), the old key
+	is put back, so the connection that worked keeps working. If the answer
+	never comes, Qernel may have stored the new key already, so the new key
+	stays; a new code without `rotate` settles it."""
+	import requests
+	from frappe.utils.password import get_decrypted_password
+
+	code = (code or "").strip() if isinstance(code, str) else ""
+	if not code or len(code) > 200:
+		frappe.throw("Give the one-time code from Qernel.")
+	user = f"integration@{frappe.local.site}"
+	if not frappe.db.exists("User", user):
+		frappe.throw("The site has no integration user. Run lms.qernel_site.configure first.")
+
+	doc = frappe.get_doc("User", user)
+	previous = None
+	if frappe.utils.cint(rotate) or not doc.api_key:
+		if doc.api_key:
+			previous = (doc.api_key, get_decrypted_password("User", user, "api_secret"))
+		_new_key(doc)
+	site_url = (frappe.conf.get("host_name") or f"https://{frappe.local.site}").rstrip("/")
+	base = (frappe.conf.get("qernel_url") or QERNEL_URL).rstrip("/")
+	unknown = (
+		"Qernel's answer did not arrive ({0}), so it may or may not have the key. "
+		"Get a new code and run this again without rotate."
+	)
+
+	try:
+		response = requests.post(
+			f"{base}/api/learn/connect",
+			json={
+				"code": code,
+				"site_url": site_url,
+				"api_key": doc.api_key,
+				"api_secret": get_decrypted_password("User", user, "api_secret"),
+			},
+			# Qernel registers the webhooks and copies the courses before it answers.
+			timeout=(10, 90),
+			# The secret goes to this address and nowhere a redirect points.
+			allow_redirects=False,
+		)
+	except requests.RequestException as e:
+		frappe.throw(unknown.format(type(e).__name__))
+	try:
+		body = response.json()
+	except ValueError:
+		body = None
+	if not isinstance(body, dict):
+		body = {}
+
+	if 300 <= response.status_code < 400:
+		frappe.throw(
+			f"Qernel's address redirects ({response.status_code} to {response.headers.get('location')}). "
+			"Set qernel_url to the address it points to."
+		)
+	if response.status_code in (400, 403, 502) and body.get("error"):
+		if previous:
+			doc.reload()
+			doc.api_key, doc.api_secret = previous
+			doc.save(ignore_permissions=True)
+			frappe.db.commit()
+		frappe.throw(f"Qernel refused the key ({response.status_code}): {body['error']}")
+	if response.status_code != 200 or not body.get("ok"):
+		frappe.throw(unknown.format(f"HTTP {response.status_code}"))
+
+	_site_config(QERNEL_ACCOUNT, body.get("account") or "")
+	frappe.db.commit()
+	print(f"connected {site_url} to Qernel account {body.get('account')}")
+
+
+def revoke_integration_key():
+	"""The customer left: the integration user's key stops working at once.
+	Qernel deletes its own copy; a new connection needs a new code."""
+	from frappe.utils.password import remove_encrypted_password
+
+	user = f"integration@{frappe.local.site}"
+	frappe.db.set_value("User", user, "api_key", None)
+	# The secret lives encrypted in __Auth, not on the User row.
+	remove_encrypted_password("User", user, "api_secret")
+	_site_config(QERNEL_ACCOUNT, "")
+	frappe.db.commit()
+	print(f"revoked the integration key of {frappe.local.site}")
+
+
+def _new_key(doc):
+	# Frappe's own button makes a 60-bit key; these are 128 and 256 bits.
+	doc.api_key = secrets.token_hex(16)
+	doc.api_secret = secrets.token_hex(32)
+	doc.save(ignore_permissions=True)
+	# Committed before Qernel is called, because Qernel tries the key against
+	# this site during the call.
+	frappe.db.commit()
+
+
 def _site_config(key, value):
 	update_site_config(key, value)
 	frappe.local.conf[key] = value
